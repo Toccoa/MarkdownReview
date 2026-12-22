@@ -60,3 +60,9 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# Local packaging environment and generated files
+.venv/
+build/
+dist/
+.DS_Store

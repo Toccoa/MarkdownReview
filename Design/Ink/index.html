@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>墨页 · macOS 界面提案</title>
+<style>
+*{box-sizing:border-box}body{--bg:#e8edf5;--fg:#202836;--hint:#505d72;--btn:#fff;--well:#74839b20;--halo:#fcf5ed;--link:#335e9a;margin:0;background:radial-gradient(ellipse at 82% 42%,var(--halo),transparent 60%),var(--bg);background-attachment:fixed;color:var(--fg);font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+body.dark{--bg:#171d29;--fg:#eef0f5;--hint:#b9c4d6;--btn:#475362;--well:#a8bcdf1a;--halo:#353342;--link:#b3c9f7}
+header,nav,.group,footer,.modes{display:flex;align-items:center}
+header,footer{justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1480px;margin:auto}
+header{padding:17px 3vw 7px}header img{width:41px;margin-right:8px}strong{font-size:18px}
+small{color:var(--hint);font-size:13px;margin-left:10px}
+nav,.modes{padding:3px;background:var(--well);border-radius:30px}
+button{font:inherit;font-size:13px;font-weight:500;color:var(--hint);border:0;border-radius:28px;background:none;cursor:pointer;padding:6px 14px;white-space:nowrap}
+button:hover{color:var(--fg);background:var(--well)}button[aria-pressed=true]{color:var(--fg);background:var(--btn);box-shadow:0 1px 4px #15264124}
+main{text-align:center;min-height:75vh;padding:21px 3vw 0}figure{margin:0 auto;display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 200px)}
+figure img{display:block;max-width:min(100%,1320px);max-height:calc(100vh - 204px);border-radius:clamp(9px,1.4vw,21px);box-shadow:0 1px 3px #161f3026,0 23px 60px -14px #1b273854;cursor:zoom-in}
+#note{font-size:14px;color:var(--hint);margin:22px 0 14px}footer{padding:6px 3vw 18px;color:var(--hint);font-size:12px}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+[hidden]{display:none!important}dialog{max-width:98vw;max-height:96vh;padding:0;border:none;background:transparent;cursor:zoom-out}dialog img{display:block;width:min(1800px,175vw)}dialog::backdrop{background:#000a}
+@media(max-width:1000px){header{justify-content:center}nav{order:3;overflow:auto;max-width:100%}button{padding:6px 10px}main,figure{min-height:auto}figure img{max-height:none}}
+</style>
+<header><div class="group"><img src="Ink.iconset/icon_128x128.png" alt=""><strong>墨页</strong><small>macOS 界面提案</small></div>
+<nav aria-label="查看布局"></nav><div class="modes"><button id="a">浅色</button><button id="b">深色</button></div></header>
+<main><figure><img id="art" alt="墨页原生窗口快照" tabindex="0" role="button"></figure>
+<p id="note" aria-live="polite"></p></main>
+<footer><span>原生窗口快照　·　← → 切换场景　·　点击查看细节</span>
+<span>Apple 设计指南　<a href="https://developer.apple.com/design/human-interface-guidelines/designing-for-macos">macOS</a>　<a href="https://developer.apple.com/design/human-interface-guidelines/toolbars">工具栏</a>　<a href="https://developer.apple.com/design/human-interface-guidelines/sidebars">侧栏</a></span></footer>
+<dialog><img alt="窗口细节"></dialog>
+<script>
+const pages=[
+['分屏','split','dark','左侧 228 点的文件栏可以收起。编辑区用行号和语法颜色定位，右侧给图片和表格留出更宽的版面。'],
+['阅读','reading','reading-dark','收起侧栏，正文居中。即使窗口拉宽，正文行长仍保持在约 740 点以内。'],
+['写作','writing','writing-dark','源码居中排版。段落换行沿用同一行号，便于从长文中定位。'],
+['窄窗','compact','compact-dark','980 × 650 点　·　最近打开的文档按访问顺序排列，表格按可用宽度分配列宽。'],
+['长文','technical','technical-dark','技术文档中，文件列表保留文件名首尾，标题栏为视图切换和保存留出固定空间。'],
+['架构图','diagram','diagram-dark','PNG 和 SVG 随正文缩放。大图与表格共用一条阅读轴线。'],
+['放大','zoom','zoom-dark','点击图片查看细节。缩放和适应按钮固定在预览上方，Esc 返回阅读位置。'],
+['新旧对照','meeting','old','同一份会议记录　·　切换右上角的新版与原版，对比侧栏、工具栏与表格。']
+]
+let ix=0,dark=false,old=false
+const $=q=>document.querySelector(q),a=$('#a'),b=$('#b'),art=$('#art'),dialog=$('dialog')
+const buttons=pages.map(([name],i)=>{const el=document.createElement('button');el.textContent=name;el.onclick=()=>show(i);$('nav').append(el);return el})
+function show(i){ix=(i+pages.length)%pages.length;const p=pages[ix],compare=ix===pages.length-1,alt=compare?old:dark
+document.body.classList.toggle('dark',!compare&&dark)
+buttons.forEach((el,j)=>el.setAttribute('aria-pressed',j===ix))
+a.textContent=compare?'新版':'浅色';b.textContent=compare?'原版':'深色'
+a.setAttribute('aria-pressed',!alt);b.setAttribute('aria-pressed',alt)
+art.src='Screens/'+p[alt?2:1]+'.png';art.alt=p[0]+' · '+(alt?b:a).textContent+'，点击放大';$('#note').textContent=p[3]}
+function style(flag){if(ix===pages.length-1)old=flag;else dark=flag;show(ix)}
+a.onclick=()=>style(false);b.onclick=()=>style(true)
+art.onclick=()=>{$('dialog img').src=art.src;dialog.showModal();dialog.scrollTo(0,0)}
+art.onkeydown=e=>{if(e.key==='Enter')art.click()};dialog.onclick=()=>dialog.close()
+document.onkeydown=e=>{if(dialog.open)return;if(e.key==='ArrowRight')show(ix+1);if(e.key==='ArrowLeft')show(ix-1)}
+show(0)
+</script></html>

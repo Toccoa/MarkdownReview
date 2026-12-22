@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/../.."
+project="Design/Ink"
+dest="build/Ink"
+app="$dest/墨页.app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$dest/Ink.iconset"
+cp "$project/Info.plist" "$app/Contents/Info.plist"
+cp "$project"/Resources/* "$app/Contents/Resources/"
+swiftc -module-cache-path .build/ModuleCache "$project/Icon.swift" -o "$dest/Icon"
+"$dest/Icon" "$dest/Ink.iconset"
+iconutil --convert icns -o "$app/Contents/Resources/Ink.icns" "$dest/Ink.iconset"
+swiftc -parse-as-library -module-cache-path .build/ModuleCache -framework WebKit "$project/Preview.swift" -o "$dest/MoyeInk"
+mv "$dest/MoyeInk" "$app/Contents/MacOS/"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
