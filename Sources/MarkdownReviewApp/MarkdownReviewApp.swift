@@ -453,6 +453,9 @@ print(workspace)
             button.controlSize = .small
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
+        // NSStackView spaces alignment rects. Older rounded bezels extend past them.
+        let bezelInsets = directoryButton.alignmentRectInsets.right + importButton.alignmentRectInsets.left
+        footerStack.setCustomSpacing(max(footerStack.spacing, bezelInsets + 2), after: directoryButton)
         footer.addSubview(footerStack); sidebar.addSubview(footer)
         headerRow.translatesAutoresizingMaskIntoConstraints = false; footer.translatesAutoresizingMaskIntoConstraints = false; footerStack.translatesAutoresizingMaskIntoConstraints = false; tableScroll.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

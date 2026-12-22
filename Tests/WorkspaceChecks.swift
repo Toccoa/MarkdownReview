@@ -27,7 +27,12 @@ extension WorkspaceViewController {
         var failures = 0
         func expect(_ ok: Bool, _ title: String) {
             print(ok ? "PASS" : "FAIL", title)
-            if !ok { failures += 1 }
+            if !ok {
+                failures += 1
+                if ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true" {
+                    print("::error file=Tests/WorkspaceChecks.swift::\(title)")
+                }
+            }
         }
         func settle() async throws {
             view.layoutSubtreeIfNeeded()
@@ -65,7 +70,8 @@ extension WorkspaceViewController {
             root.subviews.flatMap { node in (node as? NSButton).map { [$0] } ?? buttons(node) }
         }
         let footer = buttons(sidebarView).filter { ["打开目录","导入"].contains($0.title) }.map { $0.convert($0.bounds, to: sidebarView) }
-        expect(footer.count == 2 && !footer[0].intersects(footer[1]) && footer.allSatisfy { sidebarView.bounds.contains($0) }, "页脚按钮不重叠、不越界")
+        expect(footer.count == 2 && !footer[0].intersects(footer[1]) && footer.allSatisfy { sidebarView.bounds.contains($0) },
+               "页脚按钮不重叠、不越界（按钮 \(footer)，侧栏 \(sidebarView.bounds)）")
         let iconSize = filesButton.frame.size
         let accent = filesButton.contentTintColor
         showRecent()
