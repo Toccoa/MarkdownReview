@@ -29,7 +29,7 @@ swift run MarkdownReview
 
 [查看构建记录或手动运行](https://github.com/Toccoa/MarkdownReview/actions/workflows/release.yml)。两个 macOS 构建任务分别运行回归测试、编译和校验 Apple 芯片与 Intel 版本。任一任务失败都会阻止发布。
 
-默认在 macOS 26 Intel 上交叉编译 arm64，在 macOS 15 Intel 上编译 x86_64。界面测试在构建机本身运行，打包时额外检查镜像内可执行文件的架构。若要让 arm64 任务也在 Apple 芯片上原生运行，可在仓库的 **Settings → Secrets and variables → Actions → Variables** 将 `MOYE_ARM_RUNNER` 设为 `macos-26`。
+默认在 macOS 26 的 Apple 芯片和 macOS 15 的 Intel 芯片上分别原生测试和打包。打包时还会检查镜像内可执行文件的架构。如果 Apple 芯片构建机长时间不可用，可在仓库的 **Settings → Secrets and variables → Actions → Variables** 将 `MOYE_ARM_RUNNER` 设为 `macos-15-intel`，再重新触发工作流。此时 arm64 包使用交叉编译，界面测试只在 Intel 上运行。删除该变量即可恢复原生测试。
 
 | 触发方式 | 版本号 | 结果 |
 | --- | --- | --- |

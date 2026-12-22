@@ -25,8 +25,8 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            # Swift can cross-compile while native Apple silicon runners are congested.
-            runner: ${{ vars.MOYE_ARM_RUNNER || 'macos-26-intel' }}
+            # Set MOYE_ARM_RUNNER to macos-15-intel to opt into cross-compilation.
+            runner: ${{ vars.MOYE_ARM_RUNNER || 'macos-26' }}
           - arch: x86_64
             runner: macos-15-intel
     steps:
@@ -55,6 +55,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Run AppKit and WebKit checks
+        timeout-minutes: 6
         run: Tests/run.sh
       - name: Build and verify disk image
         env:
