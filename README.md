@@ -25,6 +25,27 @@ swift run MarkdownReview
 
 当前安装包使用本地临时签名，未做 Apple 公证，适合内部测试。打开 DMG 后将「墨页」拖入「应用程序」。安装包只包含主程序，`Design/Ink` 里的独立预览程序不参与构建。
 
+## GitHub Actions 构建与发布
+
+[查看构建记录或手动运行](https://github.com/Toccoa/MarkdownReview/actions/workflows/release.yml)。两个 macOS 构建任务分别运行回归测试、编译和校验 Apple 芯片与 Intel 版本。任一任务失败都会阻止发布。
+
+| 触发方式 | 版本号 | 结果 |
+| --- | --- | --- |
+| 推送到 `main` | `Packaging/Info.plist` 中的版本 | 仅生成构建产物 |
+| 点击 **Run workflow** | 可输入 `1.0.2`，留空使用配置中的版本 | 仅生成构建产物 |
+| 推送 `v主版本.次版本.修订号` 格式的标签 | 从标签移除开头的 `v` | 自动创建 [GitHub 预发行版](https://github.com/Toccoa/MarkdownReview/releases) 并生成更新说明 |
+
+在成功运行的 **Artifacts** 中下载 `Moye-macOS`，解压后有两份 DMG 和 `SHA256SUMS.txt`，保留期 14 天。在解压目录运行 `shasum -a 256 -c SHA256SUMS.txt` 可核对文件。Apple 芯片使用 `arm64`，Intel 芯片使用 `x86_64`。
+
+确认目标提交的构建通过后，在该提交上创建并推送新标签即可公开发布。以下命令以 `v1.0.2` 为例，执行前请换成尚未发布的版本号。
+
+```bash
+git tag v1.0.2
+git push origin v1.0.2
+```
+
+仅标签发布任务有仓库内容写权限。当前使用临时签名，未配置 Apple Developer ID 或公证。已发布版本不会被工作流覆盖。
+
 ## 用 Finder 打开 Markdown
 
 安装后，在 Finder 里右键点按 `.md` 或 `.markdown` 文件，选择「打开方式」中的「墨页」。如已有其他默认编辑器，可选中文件按 ⌘I，在「打开方式」选择「墨页」，点「全部更改…」，然后双击文件验证。根据需要分别设置两种扩展名。应用不会主动修改系统默认编辑器，也不会注册为 `.txt` 的处理程序。
