@@ -21,13 +21,15 @@ swift run MarkdownReview
 ./scripts/release.sh 1.0.1
 ```
 
-不传版本时读取 `Packaging/Info.plist`。首次运行会在项目的 `.venv` 里安装 `Packaging/requirements.txt` 指定的 DMG 工具，需要网络。脚本构建主程序的 Release 版本，用 `Design/Ink/Icon.swift` 生成多分辨率图标，用 `Packaging/Peaks.svg` 群峰插画生成标准和 Retina 安装背景，校验应用签名及镜像后输出 `dist/Moye-版本-架构.dmg`。同版本同架构再次打包会替换原 DMG。构建架构跟随本机，arm64 版适用于 Apple 芯片 Mac。
+不传版本时读取 `Packaging/Info.plist`。首次运行会在项目的 `.venv` 里安装 `Packaging/requirements.txt` 指定的 DMG 工具，需要网络。脚本构建主程序的 Release 版本，用 `Design/Ink/Icon.swift` 生成多分辨率图标，用 `Packaging/Peaks.svg` 群峰插画生成标准和 Retina 安装背景，校验应用签名及镜像后输出 `dist/Moye-版本-架构.dmg`。同版本同架构再次打包会替换原 DMG。默认使用本机架构，也可以设置 `MOYE_ARCH=arm64` 或 `MOYE_ARCH=x86_64` 交叉编译。
 
 当前安装包使用本地临时签名，未做 Apple 公证，适合内部测试。打开 DMG 后将「墨页」拖入「应用程序」。安装包只包含主程序，`Design/Ink` 里的独立预览程序不参与构建。
 
 ## GitHub Actions 构建与发布
 
 [查看构建记录或手动运行](https://github.com/Toccoa/MarkdownReview/actions/workflows/release.yml)。两个 macOS 构建任务分别运行回归测试、编译和校验 Apple 芯片与 Intel 版本。任一任务失败都会阻止发布。
+
+默认在 macOS 26 Intel 上交叉编译 arm64，在 macOS 15 Intel 上编译 x86_64。界面测试在构建机本身运行，打包时额外检查镜像内可执行文件的架构。若要让 arm64 任务也在 Apple 芯片上原生运行，可在仓库的 **Settings → Secrets and variables → Actions → Variables** 将 `MOYE_ARM_RUNNER` 设为 `macos-26`。
 
 | 触发方式 | 版本号 | 结果 |
 | --- | --- | --- |

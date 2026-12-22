@@ -25,7 +25,8 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            runner: macos-26
+            # Swift can cross-compile while native Apple silicon runners are congested.
+            runner: ${{ vars.MOYE_ARM_RUNNER || 'macos-26-intel' }}
           - arch: x86_64
             runner: macos-15-intel
     steps:
@@ -47,7 +48,7 @@ jobs:
             echo "::error::Expected a numeric version such as 1.0.2"
             exit 1
           fi
-          test "$(uname -m)" = "$ARCH"
+          echo "Build host $(uname -m), target $ARCH"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           swift --version
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -59,7 +60,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
-          ./scripts/release.sh "$VERSION"
+          MOYE_ARCH="$ARCH" ./scripts/release.sh "$VERSION"
           cd dist
           dmg="Moye-$VERSION-$ARCH.dmg"
           test -s "$dmg"

@@ -18,5 +18,9 @@ def create_hook(mount_point, options):
     # FinderInfo attributes (e.g. forced extension hiding) invalidate strict verification.
     volume = Path(mount_point)
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", volume / "墨页.app"], check=True)
+    binary = volume / "墨页.app/Contents/MacOS/MarkdownReview"
+    actual = subprocess.check_output(["/usr/bin/lipo", "-archs", binary], text=True).strip()
+    if actual != defines["arch"]:
+        raise ValueError(f"安装包架构不匹配: {actual}")
     if (volume / "Applications").readlink() != Path("/Applications"):
         raise ValueError("应用程序快捷方式无效")

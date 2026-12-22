@@ -21,10 +21,23 @@ for line in Path("Packaging/requirements.txt").read_text().splitlines():
     "$python" -m pip install --disable-pip-version-check -r Packaging/requirements.txt
 fi
 
-echo "1/3  编译墨页 $version"
-swift build -c release --product MarkdownReview
-bin=$(swift build -c release --show-bin-path)/MarkdownReview
-archs=$(lipo -archs "$bin" | tr ' ' '-')
+arch=${MOYE_ARCH:-$(uname -m)}
+case "$arch" in
+    arm64|x86_64) ;;
+    *) echo "不支持的架构 $arch" >&2; exit 2 ;;
+esac
+echo "1/3  编译墨页 $version ($arch)"
+build_args=(-c release)
+if [[ $arch != "$(uname -m)" ]]; then
+    minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Packaging/Info.plist)
+    build_args+=(--triple "$arch-apple-macosx$minimum" --scratch-path ".build/cross-$arch")
+fi
+swift build "${build_args[@]}" --product MarkdownReview
+bin=$(swift build "${build_args[@]}" --show-bin-path)/MarkdownReview
+if [[ $(lipo -archs "$bin") != "$arch" ]]; then
+    echo "编译产物与目标架构 $arch 不符" >&2
+    exit 1
+fi
 mkdir -p dist
 work=$(mktemp -d "$PWD/.build/MoyeRelease.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
@@ -44,8 +57,8 @@ codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 
 echo "3/3  制作并校验 DMG"
-name="Moye-$version-$archs.dmg"
-"$python" -m dmgbuild -s Packaging/dmg.py -D "app=$app" -D "background=$work/Lake.png" \
+name="Moye-$version-$arch.dmg"
+"$python" -m dmgbuild -s Packaging/dmg.py -D "app=$app" -D "arch=$arch" -D "background=$work/Lake.png" \
     "墨页" "$work/$name"
 hdiutil verify "$work/$name" -quiet
 mv -f "$work/$name" "dist/$name"
