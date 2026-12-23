@@ -330,11 +330,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     let controller = WorkspaceViewController()
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    // Finder can send open-document events before didFinishLaunching.
+    func applicationWillFinishLaunching(_ notification: Notification) {
         let available = NSScreen.main?.visibleFrame.size ?? NSSize(width:1320,height:826)
         let rect = NSRect(x:0,y:0,width:min(1320,available.width-40),height:min(826,available.height-40))
         window = WorkspaceWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.collectionBehavior.insert(.fullScreenPrimary)
+        window.isReleasedWhenClosed = false
         window.title = "墨页"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -349,6 +351,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.center()
         controller.installMenus()
         window.initialFirstResponder = controller.view
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        showWorkspace()
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        let documents = urls.filter(\.isFileURL)
+        guard !documents.isEmpty else { return }
+        controller.openURLs(documents)
+        showWorkspace()
+    }
+
+    private func showWorkspace() {
+        if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -818,6 +835,10 @@ print(workspace)
     }
 
     private func updateStatus(_ file: MarkdownFile) {
+        if view.window?.representedURL != file.url {
+            view.window?.representedURL = file.url
+            view.window?.title = file.url.map { "\($0.lastPathComponent) — 墨页" } ?? "墨页"
+        }
         let state = file.isDirty ? "未保存" : file.url == nil ? "示例" : "已保存"
         documentSubtitle.stringValue = "\(sizeString(file.content))     UTF-8"
         wordCountLabel.stringValue = "\(wordCount(file.content)) 字"

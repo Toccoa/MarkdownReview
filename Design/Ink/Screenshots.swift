@@ -159,5 +159,21 @@ extension WorkspaceViewController {
         guard editor.string == "# 旅行修改", files.count == 2, documentTitle.stringValue.contains("旅行/文档"),
               files.contains(where: { $0.id == second && $0.content == "# 摄影修改" }) else { exit(1) }
         print("PASS Ink same names: merge, paths, unsaved edits, independent disk writes, filtered history, reopen")
+        let finder = AppDelegate()
+        finder.applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
+        finder.application(NSApp, open: [a])
+        finder.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
+        let opened = finder.controller
+        guard finder.window.representedURL?.path == a.standardizedFileURL.path,
+              opened.editor.string == "# 旅行修改" else { exit(1) }
+        opened.editor.string = "# 未保存"
+        opened.textDidChange(Notification(name:NSText.didChangeNotification, object:opened.editor))
+        finder.application(NSApp, open: [b])
+        guard finder.window.representedURL?.path == b.standardizedFileURL.path,
+              opened.editor.string == "# 摄影修改" else { exit(1) }
+        finder.application(NSApp, open: [a])
+        guard opened.editor.string == "# 未保存", !finder.window.isReleasedWhenClosed else { exit(1) }
+        finder.window.orderOut(nil)
+        print("PASS Ink Finder cold and warm open, preserve unsaved edits")
     }
 }

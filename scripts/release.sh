@@ -27,24 +27,23 @@ case "$arch" in
     *) echo "不支持的架构 $arch" >&2; exit 2 ;;
 esac
 echo "1/3  编译墨页 $version ($arch)"
-build_args=(-c release)
-if [[ $arch != "$(uname -m)" ]]; then
-    minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Packaging/Info.plist)
-    build_args+=(--triple "$arch-apple-macosx$minimum" --scratch-path ".build/cross-$arch")
-fi
-swift build "${build_args[@]}" --product MarkdownReview
-bin=$(swift build "${build_args[@]}" --show-bin-path)/MarkdownReview
-if [[ $(lipo -archs "$bin") != "$arch" ]]; then
-    echo "编译产物与目标架构 $arch 不符" >&2
-    exit 1
-fi
-mkdir -p dist
+mkdir -p dist .build
 work=$(mktemp -d "$PWD/.build/MoyeRelease.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 app="$work/墨页.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources" "$work/AppIcon.iconset"
-cp "$bin" "$contents/MacOS/MarkdownReview"
+minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Packaging/Info.plist)
+bin="$contents/MacOS/MarkdownReview"
+swiftc -O -parse-as-library -module-cache-path .build/ModuleCache \
+    -target "$arch-apple-macosx$minimum" -framework WebKit \
+    Sources/MarkdownReviewApp/DocumentClosing.swift Sources/MarkdownReviewApp/DocumentPaths.swift \
+    Design/Ink/Preview.swift -o "$bin"
+if [[ $(lipo -archs "$bin") != "$arch" ]]; then
+    echo "编译产物与目标架构 $arch 不符" >&2
+    exit 1
+fi
+cp Design/Ink/Resources/{湖畔手记.md,kawaguchi.svg} "$contents/Resources/"
 cp Packaging/Info.plist "$contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
