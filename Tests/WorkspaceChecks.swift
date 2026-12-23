@@ -47,7 +47,7 @@ extension WorkspaceViewController {
             try await settle()
             let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
             view.cacheDisplay(in: view.bounds, to: bitmap)
-            let web = previewPane.isHidden ? nil : try await preview.takeSnapshot(configuration: nil)
+            let web = previewPane.isHiddenOrHasHiddenAncestor ? nil : try await preview.takeSnapshot(configuration: nil)
             let image = NSImage(size: view.bounds.size)
             image.lockFocus()
             bitmap.draw(in: view.bounds)
@@ -156,9 +156,10 @@ extension WorkspaceViewController {
             return target.performDragOperation(drag)
         }
         expect(editor.dropPane === editorPane && editor.registeredDraggedTypes.contains(.fileURL) && drop([a,c],on:editor) && documentTitle.stringValue=="C.txt" && files.count==5, "编辑区多文件拖入 · 系统剪贴板及模拟拖放回调")
+        let previousVisit = currentID!
         expect(preview.dropPane === previewPane && preview.registeredDraggedTypes.contains(.fileURL) && drop([docs],on:preview),"预览区目录拖入 · 系统剪贴板及模拟拖放回调")
         expect(files.count==3 && currentID==files.first?.id,"递归打开目录、过滤隐藏和无关文件")
-        expect(recentIDs.count == 1,"未浏览的目录文件不进历史")
+        expect(Set(recentIDs) == Set([previousVisit, currentID!]) && recentFiles().contains(where: { $0.url?.path == c.path }),"合并目录保留已浏览的文件，未浏览的文件不进历史")
 
         guard let rowA = files.firstIndex(where: { $0.url?.path == a.path }) else { print("FAIL missing A"); exit(1) }
         select(rowA)
@@ -267,6 +268,55 @@ extension WorkspaceViewController {
                 expect(try await js("!document.querySelector('.image-zoom-overlay')"),kind + " 遮罩关闭")
             }
         }
+        // Isolate the empty-workspace checks from previously imported folders.
+        for doc in files { closeFile(doc.id) { _ in .discard } }
+        let closeFolder = root.appendingPathComponent("关闭文档")
+        try FileManager.default.createDirectory(at: closeFolder, withIntermediateDirectories:true)
+        let one = closeFolder.appendingPathComponent("1.md")
+        let two = closeFolder.appendingPathComponent("2.md")
+        try "# 第一篇".write(to:one, atomically:true, encoding:.utf8)
+        try "# 第二篇".write(to:two, atomically:true, encoding:.utf8)
+        openURLs([closeFolder])
+        openURLs([one])
+        let firstID = currentID!
+        openURLs([two])
+        let secondID = currentID!
+        editor.string = "# 不应保存的修改"
+        textDidChange(Notification(name:NSText.didChangeNotification, object:editor))
+        closeFile(secondID) { _ in .cancel }
+        expect(currentID == secondID && files.count == 2 && editor.string.contains("不应保存"),"取消关闭保留草稿")
+        closeFile(secondID) { _ in .discard }
+        try await settle()
+        expect(currentID == firstID && files.count == 1 && editor.string == "# 第一篇" && !window.isDocumentEdited,"关闭后返回上篇并清除已放弃的草稿")
+        expect(try String(contentsOf:two,encoding:.utf8) == "# 第二篇","不保存不修改磁盘文件")
+        try "# 磁盘新内容".write(to:two, atomically:true, encoding:.utf8)
+        showRecent()
+        select(filteredFiles().firstIndex(where: { $0.id == secondID })!)
+        expect(editor.string == "# 磁盘新内容" && files.count == 2 && recentFiles().filter({ $0.url == two }).count == 1,"最近记录重新读取原文件并去重")
+        showFiles()
+        editor.setSelectedRange(NSRange(location:2,length:1))
+        let inactive = files.first { $0.id == firstID }!
+        closeDocument(DocumentCloseButton(target:self, file:inactive))
+        expect(files.count == 1 && editor.selectedRange().location == 2 && editor.string == "# 磁盘新内容","关闭其他文档保留当前选区")
+        editor.string = "# 保存后关闭"
+        textDidChange(Notification(name:NSText.didChangeNotification,object:editor))
+        closeFile(currentID!) { _ in .save }
+        try await snapshot("empty")
+        expect(try String(contentsOf:two,encoding:.utf8) == "# 保存后关闭","关闭并保存写入磁盘")
+        expect(files.isEmpty && currentID == nil && !emptyPane.isHidden && contentSplit.isHidden && editor.string.isEmpty && window.representedURL == nil && closeButton.isHidden,"最后一篇关闭后显示空白工作区")
+        expect(try await js("document.body.innerText.trim()===''"),"延迟预览不会恢复已关闭的内容")
+        expect(drop([one],on:emptyPane) && emptyPane.isHidden && !contentSplit.isHidden && !closeButton.isHidden && editor.string == "# 第一篇","空白工作区可拖入重新打开")
+        createFile("保存失败的草稿")
+        files[0].url = closeFolder.appendingPathComponent("不存在的目录/保存失败.md")
+        let draftID = currentID!
+        closeFile(draftID) { _ in .save }
+        expect(currentID == draftID && files[0].isDirty && statusLabel.stringValue.contains("失败"),"关闭时保存失败不会移除草稿")
+        files[0].url = nil
+        closeFile(draftID) { _ in .discard }
+        expect(!recentIDs.contains(draftID) && !closedURLs.keys.contains(draftID),"放弃未命名草稿不会留下无效历史")
+        toggleSidebar()
+        closeButton.performClick(nil)
+        expect(currentID == nil && !emptyPane.isHidden,"隐藏侧栏仍可通过标题关闭")
         print("Failures:", failures)
         if failures > 0 { exit(1) }
     }

@@ -162,7 +162,13 @@ final class FileDropView: NSView {
         registerForDraggedTypes([.fileURL])
     }
 
-    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { .copy }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        sender.draggingPasteboard.types?.contains(.fileURL) == true ? .copy : []
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        draggingEntered(sender)
+    }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         acceptDrop(sender.draggingPasteboard)
@@ -356,7 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 }
 
 final class WorkspaceViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate, NSTextViewDelegate, WKNavigationDelegate {
-    private var files: [MarkdownFile] = [
+    var files: [MarkdownFile] = [
         MarkdownFile(name: "产品笔记.md", content: """
 # 产品笔记
 
@@ -420,8 +426,13 @@ print(workspace)
 | 用户访谈 | 陈一 | 12/25 |
 """)
     ]
-    private var currentID: UUID?
-    private var recentIDs: [UUID] = []
+    var currentID: UUID?
+    var recentIDs: [UUID] = []
+    var closedURLs: [UUID: URL] = [:]
+    private(set) var locations: [UUID: String] = [:]
+    private lazy var closeButton = DocumentCloseButton(target: self)
+    private lazy var emptyPane = makeEmptyPane()
+    private var documentControls: [NSView] = []
     private var activeView: WorkspaceView = .files
     private var displayMode: DisplayMode = .split
     private var searchText = ""
@@ -624,7 +635,8 @@ print(workspace)
         let fileIcon = NSImageView(image:NSImage(systemSymbolName:"doc.text",accessibilityDescription:nil)!)
         fileIcon.symbolConfiguration = .init(pointSize:15,weight:.regular)
         fileIcon.contentTintColor = .mutedInk
-        let titleGroup = NSStackView(views:[expandButton,fileIcon,documentTitle])
+        let titleGroup = NSStackView(views:[expandButton,fileIcon,documentTitle,closeButton])
+        titleGroup.setVisibilityPriority(.mustHold, for: closeButton)
         titleGroup.spacing = 8
         titleGroup.setHuggingPriority(.defaultLow,for:.horizontal)
         titleGroup.setVisibilityPriority(.mustHold,for:documentTitle)
@@ -670,6 +682,14 @@ print(workspace)
             info.leadingAnchor.constraint(equalTo:status.leadingAnchor,constant:20),info.centerYAnchor.constraint(equalTo:status.centerYAnchor),
             info.trailingAnchor.constraint(lessThanOrEqualTo:meta.leadingAnchor,constant:-10),
             meta.trailingAnchor.constraint(equalTo:status.trailingAnchor,constant:-22),meta.centerYAnchor.constraint(equalTo:status.centerYAnchor)
+        ])
+        documentControls = [closeButton, modes, divider, save, fileIcon, statusIcon]
+        doc.addSubview(emptyPane)
+        NSLayoutConstraint.activate([
+            emptyPane.leadingAnchor.constraint(equalTo: contentSplit.leadingAnchor),
+            emptyPane.trailingAnchor.constraint(equalTo: contentSplit.trailingAnchor),
+            emptyPane.topAnchor.constraint(equalTo: contentSplit.topAnchor),
+            emptyPane.bottomAnchor.constraint(equalTo: contentSplit.bottomAnchor)
         ])
         return doc
     }
@@ -729,14 +749,21 @@ print(workspace)
     }
 
     private func filteredFiles() -> [MarkdownFile] {
-        let base = activeView == .files ? files : recentIDs.compactMap { id in files.first { $0.id == id } }
+        let base = activeView == .files ? files : recentFiles()
         guard !searchText.isEmpty else { return base }
-        return base.filter { $0.name.localizedCaseInsensitiveContains(searchText) || $0.content.localizedCaseInsensitiveContains(searchText) }
+        return base.filter {
+            $0.name.localizedCaseInsensitiveContains(searchText) || $0.content.localizedCaseInsensitiveContains(searchText)
+                || locations[$0.id]?.localizedCaseInsensitiveContains(searchText) == true
+        }
     }
 
-    private func reloadFileList() {
+    func reloadFileList() {
         updatingSelection = true
         defer { updatingSelection = false }
+        locations = documentLocations()
+        if let file = files.first(where: { $0.id == currentID }) {
+            documentTitle.stringValue = documentLabel(file)
+        }
         let visible = filteredFiles()
         tableView.reloadData()
         if let row = visible.firstIndex(where: { $0.id == currentID }) {
@@ -748,9 +775,35 @@ print(workspace)
         fileCountLabel.stringValue = activeView == .files ? "\(visible.count) 个文件" : "\(visible.count) 条记录"
     }
 
-    private func loadCurrentFile() {
-        guard let id = currentID, let file = files.first(where: { $0.id == id }) else { return }
+    func loadCurrentFile() {
         previewUpdate?.cancel()
+        let empty = currentID == nil
+        contentSplit.isHidden = empty
+        emptyPane.isHidden = !empty
+        for control in documentControls { control.isHidden = empty }
+        guard let id = currentID, let file = files.first(where: { $0.id == id }) else {
+            view.window?.makeFirstResponder(nil)
+            editor.string = ""
+            editor.undoManager?.removeAllActions()
+            localImages.beginDocument()
+            // Keep the same origin so queued loads cannot overtake the empty page.
+            preview.loadHTMLString("<!doctype html><body></body>", baseURL: markdownBaseURL)
+            markdownBaseURL = nil
+            documentTitle.stringValue = "墨页"
+            documentTitle.toolTip = nil
+            documentSubtitle.stringValue = ""
+            wordCountLabel.stringValue = ""
+            statusLabel.stringValue = ""
+            statusLabel.toolTip = nil
+            view.window?.representedURL = nil
+            view.window?.title = "墨页"
+            reloadFileList()
+            return
+        }
+        if !searchText.isEmpty && !filteredFiles().contains(where: { $0.id == id }) {
+            searchText = ""
+            searchField.stringValue = ""
+        }
         recentIDs = [id] + recentIDs.filter { $0 != id }
         editor.string = file.content
         editor.textStorage?.addAttribute(.paragraphStyle,value:editor.defaultParagraphStyle!,range:NSRange(location:0,length:(file.content as NSString).length))
@@ -759,7 +812,6 @@ print(workspace)
         editor.scrollToBeginningOfDocument(nil)
         markdownBaseURL = file.url?.deletingLastPathComponent()
         preview.loadHTMLString(markdownToHTML(file.content), baseURL: markdownBaseURL)
-        documentTitle.stringValue = file.name
         documentTitle.toolTip = file.url?.path ?? file.name
         updateStatus(file)
         reloadFileList()
@@ -1160,7 +1212,8 @@ print(workspace)
         }
         menu("墨页", [("退出墨页", #selector(NSApplication.terminate(_:)), "q")], target: NSApp)
         menu("文件", [("新建", #selector(newFile), "n"), ("导入…", #selector(importFiles), "o"),
-                    ("打开目录…", #selector(importDirectory), "O"), ("保存", #selector(saveFile), "s")], target: self)
+                    ("打开目录…", #selector(importDirectory), "O"), ("保存", #selector(saveFile), "s"),
+                    ("关闭文档", #selector(closeDocument(_:)), "w")], target: self)
         menu("编辑", [("撤销", Selector(("undo:")), "z"), ("重做", Selector(("redo:")), "Z"),
                     ("剪切", #selector(NSText.cut(_:)), "x"), ("拷贝", #selector(NSText.copy(_:)), "c"),
                     ("粘贴", #selector(NSText.paste(_:)), "v"), ("全选", #selector(NSText.selectAll(_:)), "a")], target: nil)
@@ -1169,7 +1222,7 @@ print(workspace)
         NSApp.mainMenu = main
     }
 
-    private func save(_ index: Int) -> Bool {
+    func save(_ index: Int) -> Bool {
         let file = files[index]
         var destination = file.url
         if destination == nil {
@@ -1180,8 +1233,8 @@ print(workspace)
             guard panel.runModal() == .OK else { return false }
             destination = panel.url
         }
-        guard let url = destination else { return false }
-        if files.contains(where: { $0.id != file.id && $0.url?.standardizedFileURL == url.standardizedFileURL }) {
+        guard let url = destination?.standardizedFileURL else { return false }
+        if files.contains(where: { $0.id != file.id && $0.url?.standardizedFileURL.path == url.path }) {
             statusLabel.stringValue = "该文件已打开，请另选文件名"
             return false
         }
@@ -1194,6 +1247,7 @@ print(workspace)
             statusLabel.toolTip = error.localizedDescription
             return false
         }
+        forgetClosedPath(url)
         files[index].url = url
         files[index].name = url.lastPathComponent
         files[index].updatedAt = Date()
@@ -1201,7 +1255,6 @@ print(workspace)
         if currentID == file.id {
             if file.url == nil {
                 markdownBaseURL = url.deletingLastPathComponent()
-                documentTitle.stringValue = url.lastPathComponent
                 documentTitle.toolTip = url.path
                 preview.loadHTMLString(markdownToHTML(file.content), baseURL: markdownBaseURL)
             }
@@ -1218,7 +1271,7 @@ print(workspace)
         guard !pending.isEmpty else { return true }
         let alert = NSAlert()
         alert.messageText = "保存 \(pending.count) 个文档的更改？"
-        alert.informativeText = pending.map { files[$0].name }.joined(separator: "、")
+        alert.informativeText = pending.map { documentLabel(files[$0]) }.joined(separator: "、")
         alert.addButton(withTitle: "全部保存")
         alert.addButton(withTitle: "取消").keyEquivalent = "\u{1b}"
         alert.addButton(withTitle: "放弃更改").hasDestructiveAction = true
@@ -1263,11 +1316,11 @@ print(workspace)
         previewPane.isHidden = displayMode == .editor
         if displayMode == .split { contentSplit.setPosition(contentSplit.bounds.width*0.46,ofDividerAt:0) }
     }
-    @objc private func saveFile() {
+    @objc func saveFile() {
         if let index = files.firstIndex(where: { $0.id == currentID }) { _ = save(index) }
     }
 
-    @objc private func newFile() {
+    @objc func newFile() {
         let alert = NSAlert()
         alert.messageText = "新建文件"
         alert.informativeText = "输入 Markdown 文件名"
@@ -1301,7 +1354,7 @@ print(workspace)
         setList(.files)
         loadCurrentFile()
     }
-    @objc private func importFiles() {
+    @objc func importFiles() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = ["md", "markdown", "txt"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = true
@@ -1309,17 +1362,17 @@ print(workspace)
         if panel.runModal() == .OK { openURLs(panel.urls) }
     }
 
-    @objc private func importDirectory() {
+    @objc func importDirectory() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.prompt = "打开目录"
         panel.message = "选择文件夹，或按 ⇧⌘G 输入目录路径"
-        if panel.runModal() == .OK, let url = panel.url { openURLs([url]) }
+        if panel.runModal() == .OK { openURLs(panel.urls) }
     }
 
-    private func openURLs(_ urls: [URL]) {
+    func openURLs(_ urls: [URL]) {
         var opened = false
         for url in urls.map(\.standardizedFileURL) {
             var isDirectory: ObjCBool = false
@@ -1328,10 +1381,14 @@ print(workspace)
                 continue
             }
             if isDirectory.boolValue {
-                guard openDirectory(url) else { continue }
-            } else if let file = files.first(where: { $0.url == url }) {
+                guard mergeDirectory(url) else {
+                    statusLabel.stringValue = "目录中没有 Markdown 文件"
+                    continue
+                }
+            } else if let file = files.first(where: { $0.url?.standardizedFileURL.path == url.path }) {
                 currentID = file.id
             } else if let file = readMarkdownFile(url) {
+                forgetClosedPath(url)
                 files.insert(file, at: 0)
                 currentID = file.id
             } else {
@@ -1341,32 +1398,6 @@ print(workspace)
             opened = true
         }
         if opened { presentOpenedFile() }
-    }
-
-    private func readMarkdownFile(_ url: URL) -> MarkdownFile? {
-        guard ["md", "markdown", "txt"].contains(url.pathExtension.lowercased()), let content = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return MarkdownFile(name: url.lastPathComponent, content: content, url: url.standardizedFileURL)
-    }
-
-    private func openDirectory(_ url: URL) -> Bool {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        let candidates = (FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])?.compactMap { $0 as? URL } ?? [])
-            .filter { ["md", "markdown", "txt"].contains($0.pathExtension.lowercased()) }
-            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
-        let loaded = candidates.compactMap(readMarkdownFile)
-        guard !loaded.isEmpty else {
-            statusLabel.stringValue = "目录中没有 Markdown 文件"
-            return false
-        }
-        let pending = files.filter(\.isDirty).map(\.id)
-        guard confirmClosing() else { return false }
-        // Only reuse buffers just saved by the confirmation dialog.
-        let saved = files.filter { pending.contains($0.id) && !$0.isDirty }
-        files = loaded.map { item in saved.first(where: { $0.url == item.url }) ?? item }
-        recentIDs.removeAll()
-        currentID = files.first?.id
-        return true
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { filteredFiles().count }
@@ -1403,7 +1434,8 @@ print(workspace)
     func tableView(_ tableView:NSTableView,viewFor tableColumn:NSTableColumn?,row:Int)->NSView? {
         let file = filteredFiles()[row]
         let selected = file.id == currentID
-        let cell=NSTableCellView()
+        let cell=DocumentCell()
+        let nameEnd = cell.configureClose(for: file, in: self)
         let icon=NSImageView(image:NSImage(systemSymbolName: file.isDirty ? "pencil.line" : "doc.text",accessibilityDescription:nil)!)
         icon.symbolConfiguration = .init(pointSize:14,weight:.regular)
         icon.contentTintColor = file.isDirty ? .systemOrange : selected ? .focusInk : .mutedInk
@@ -1413,12 +1445,26 @@ print(workspace)
         name.setContentCompressionResistancePriority(.defaultLow,for:.horizontal)
         name.textColor = selected ? .focusInk : .inkText
         cell.toolTip = file.url?.path ?? file.name
+        let location = locations[file.id]
         cell.place(icon,name)
+        if let location {
+            let path = NSTextField(labelWithString: location)
+            path.font = .systemFont(ofSize: 11)
+            path.textColor = selected ? .focusInk : .secondaryLabelColor
+            path.lineBreakMode = .byTruncatingMiddle
+            path.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+            cell.place(path)
+            NSLayoutConstraint.activate([
+                path.leadingAnchor.constraint(equalTo: name.leadingAnchor),
+                path.trailingAnchor.constraint(equalTo: name.trailingAnchor),
+                path.centerYAnchor.constraint(equalTo: cell.centerYAnchor, constant: 8)
+            ])
+        }
         NSLayoutConstraint.activate([
             icon.leadingAnchor.constraint(equalTo:cell.leadingAnchor,constant:10),icon.widthAnchor.constraint(equalToConstant:18),
             icon.centerYAnchor.constraint(equalTo:cell.centerYAnchor),
-            name.leadingAnchor.constraint(equalTo:icon.trailingAnchor,constant:8),name.centerYAnchor.constraint(equalTo:cell.centerYAnchor),
-            name.trailingAnchor.constraint(equalTo:cell.trailingAnchor,constant:-10)
+            name.leadingAnchor.constraint(equalTo:icon.trailingAnchor,constant:8),name.centerYAnchor.constraint(equalTo:cell.centerYAnchor,constant:location == nil ? 0 : -7),
+            name.trailingAnchor.constraint(equalTo:nameEnd,constant:-5)
         ])
         return cell
     }
@@ -1426,7 +1472,18 @@ print(workspace)
         let row = tableView.selectedRow
         let visible = filteredFiles()
         guard !updatingSelection, visible.indices.contains(row), visible[row].id != currentID else { return }
-        currentID = visible[row].id
+        if let url = closedURLs[visible[row].id] {
+            guard let file = readMarkdownFile(url) else {
+                statusLabel.stringValue = "无法重新打开「\(url.lastPathComponent)」"
+                reloadFileList()
+                return
+            }
+            forgetClosedPath(url)
+            files.insert(file, at: 0)
+            currentID = file.id
+        } else {
+            currentID = visible[row].id
+        }
         loadCurrentFile()
     }
     func controlTextDidChange(_ obj: Notification) { searchText = searchField.stringValue; reloadFileList() }
@@ -1440,7 +1497,7 @@ print(workspace)
         reloadFileList()
         previewUpdate?.cancel()
         let update = DispatchWorkItem { [weak self] in
-            guard let self else { return }
+            guard let self, self.currentID != nil else { return }
             self.preview.loadHTMLString(self.markdownToHTML(self.editor.string), baseURL: self.markdownBaseURL)
         }
         previewUpdate = update

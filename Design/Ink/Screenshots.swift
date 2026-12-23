@@ -5,7 +5,7 @@
         app.setActivationPolicy(.accessory)
         app.finishLaunching()
         let delegate=AppDelegate()
-        let window=NSWindow(contentRect:NSMakeRect(0,0,1320,826),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
+        let window=WorkspaceWindow(contentRect:NSMakeRect(0,0,1320,826),styleMask:[.titled,.closable,.miniaturizable,.resizable,.fullSizeContentView],backing:.buffered,defer:false)
         window.titleVisibility = .hidden;window.titlebarAppearsTransparent = true;window.titlebarSeparatorStyle = .none
         window.toolbarStyle = .unified;window.toolbar=NSToolbar(identifier:"Ink")
         window.contentViewController=delegate.controller
@@ -27,7 +27,7 @@ extension WorkspaceViewController {
             let frame=window.contentView!.superview!
             let rep = frame.bitmapImageRepForCachingDisplay(in:frame.bounds)!
             frame.cacheDisplay(in:frame.bounds,to:rep)
-            let web=previewPane.isHidden ? nil : try await preview.takeSnapshot(configuration:nil)
+            let web=previewPane.isHiddenOrHasHiddenAncestor ? nil : try await preview.takeSnapshot(configuration:nil)
             let image=NSImage(size:frame.bounds.size)
             image.lockFocus()
             rep.draw(in:frame.bounds)
@@ -87,5 +87,77 @@ extension WorkspaceViewController {
             window.appearance=NSAppearance(named:.aqua)
             try await snap("zoom")
         }
+        // Close the read-only fixtures first. Opening a directory now keeps existing files.
+        for doc in files {
+            guard !doc.isDirty else { exit(1) }
+            closeFile(doc.id) { _ in .cancel }
+        }
+        // Use only temporary files for the save / discard / reopen checks.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent("关闭测试.md")
+        try "# 原文".write(to:url, atomically:true, encoding:.utf8)
+        openURLs([folder])
+        changeMode(modeButtons[1])
+        let id = currentID!
+        editor.string = "# 草稿"
+        textDidChange(Notification(name:NSText.didChangeNotification, object:editor))
+        closeFile(id) { _ in .cancel }
+        guard editor.string == "# 草稿", currentID == id else { exit(1) }
+        closeFile(id) { _ in .discard }
+        try await snap("empty")
+        guard currentID == nil, !emptyPane.isHidden, editor.string.isEmpty,
+              try String(contentsOf:url, encoding:.utf8) == "# 原文",
+              try await preview.evaluateJavaScript("document.body.innerText") as? String == "" else { exit(1) }
+        showRecent()
+        tableView.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection:false)
+        guard editor.string == "# 原文", emptyPane.isHidden, files.count == 1 else { exit(1) }
+        editor.string = "# 修改后保存"
+        textDidChange(Notification(name:NSText.didChangeNotification, object:editor))
+        closeFile(currentID!) { _ in .save }
+        guard currentID == nil, try String(contentsOf:url, encoding:.utf8) == "# 修改后保存" else { exit(1) }
+        print("PASS Ink close, cancel, discard, empty, recent, save")
+
+        let projects = folder.appendingPathComponent("项目")
+        let a = projects.appendingPathComponent("旅行/文档/README.md")
+        let b = projects.appendingPathComponent("摄影/文档/README.md")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (url, title) in [(a, "# 徒步路线"), (b, "# 摄影笔记")] {
+            try FileManager.default.createDirectory(at:url.deletingLastPathComponent(), withIntermediateDirectories:true)
+            try title.write(to:url, atomically:true, encoding:.utf8)
+        }
+        openURLs([a.deletingLastPathComponent()])
+        let first = currentID!
+        openURLs([b.deletingLastPathComponent()])
+        guard files.count == 2, files.contains(where: { $0.id == first }), editor.string == "# 摄影笔记"
+        else { print("FAIL second folder replaced first"); exit(1) }
+        let second = currentID!
+        guard locations[first] == "旅行/文档", locations[second] == "摄影/文档",
+              documentTitle.stringValue.contains("摄影/文档") else { exit(1) }
+        try await snap("same-name")
+        editor.string = "# 摄影修改"
+        textDidChange(Notification(name:NSText.didChangeNotification, object:editor))
+        openURLs([projects, a.deletingLastPathComponent(), a])
+        guard files.count == 2, currentID == first, editor.string == "# 徒步路线",
+              files.contains(where: { $0.id == second && $0.isDirty && $0.content == "# 摄影修改" }) else { exit(1) }
+        editor.string = "# 旅行修改"
+        textDidChange(Notification(name:NSText.didChangeNotification, object:editor))
+        saveFile()
+        guard try String(contentsOf:a, encoding:.utf8) == "# 旅行修改",
+              try String(contentsOf:b, encoding:.utf8) == "# 摄影笔记" else { exit(1) }
+        openURLs([b])
+        guard currentID == second, editor.string == "# 摄影修改", files.count == 2 else { exit(1) }
+        saveFile()
+        guard try String(contentsOf:a, encoding:.utf8) == "# 旅行修改",
+              try String(contentsOf:b, encoding:.utf8) == "# 摄影修改" else { exit(1) }
+        closeFile(first) { _ in .cancel }
+        showRecent()
+        searchField.stringValue = "旅行"
+        controlTextDidChange(Notification(name:NSControl.textDidChangeNotification))
+        guard filteredFiles().map(\.id) == [first], locations[second] == "摄影/文档" else { exit(1) }
+        tableView.selectRowIndexes(IndexSet(integer:0), byExtendingSelection:false)
+        guard editor.string == "# 旅行修改", files.count == 2, documentTitle.stringValue.contains("旅行/文档"),
+              files.contains(where: { $0.id == second && $0.content == "# 摄影修改" }) else { exit(1) }
+        print("PASS Ink same names: merge, paths, unsaved edits, independent disk writes, filtered history, reopen")
     }
 }
