@@ -9,13 +9,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.1/Moye-1.0.1-arm64.dmg"><img src="docs/images/download-arm64.svg" width="152" height="48" alt="下载 Apple 芯片版 DMG（arm64）"></a>
+  <a href="https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.2/Moye-1.0.2-arm64.dmg"><img src="docs/images/download-arm64.svg" width="152" height="48" alt="下载 Apple 芯片版 DMG（arm64）"></a>
   &nbsp;
-  <a href="https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.1/Moye-1.0.1-x86_64.dmg"><img src="docs/images/download-x86_64.svg" width="152" height="48" alt="下载 Intel 版 DMG（x86_64）"></a>
+  <a href="https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.2/Moye-1.0.2-x86_64.dmg"><img src="docs/images/download-x86_64.svg" width="152" height="48" alt="下载 Intel 版 DMG（x86_64）"></a>
 </p>
 
 <p align="center">
-  macOS 13+ · <a href="https://github.com/Toccoa/MarkdownReview/releases/tag/v1.0.1">v1.0.1 预发行版</a> · 尚未公证
+  macOS 13+ · <a href="https://github.com/Toccoa/MarkdownReview/releases/tag/v1.0.2">v1.0.2 预发行版</a> · 尚未公证
 </p>
 
 <picture>
@@ -33,12 +33,12 @@
 
 ## 安装
 
-1. 在苹果菜单中打开「关于本机」。看到 **Apple M 系列** 芯片，下载 [Apple Silicon 版](https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.1/Moye-1.0.1-arm64.dmg)。看到 **Intel** 处理器，下载 [Intel 版](https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.1/Moye-1.0.1-x86_64.dmg)。
+1. 在苹果菜单中打开「关于本机」。看到 **Apple M 系列** 芯片，下载 [Apple Silicon 版](https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.2/Moye-1.0.2-arm64.dmg)。看到 **Intel** 处理器，下载 [Intel 版](https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.2/Moye-1.0.2-x86_64.dmg)。
 2. 打开下载的 DMG，将「墨页」拖到右侧的「应用程序」文件夹。
 3. 在 Finder 中右键点按一份 Markdown 文档，选择「打开方式 → 墨页」。
 
 > [!IMPORTANT]
-> v1.0.1 使用临时签名，未使用 Developer ID 签名，也未通过 Apple 公证。首次打开时，macOS 可能会阻止启动。请先核对下载来源和文件校验值，再阅读 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。
+> v1.0.2 使用临时签名，未使用 Developer ID 签名，也未通过 Apple 公证。首次打开时，macOS 可能会阻止启动。请先核对下载来源和文件校验值，再阅读 [Apple 关于安全打开 App 的说明](https://support.apple.com/zh-cn/102445)。
 
 <details>
 <summary><strong>如何核对安装包？</strong></summary>
@@ -47,10 +47,10 @@
 
 ```bash
 cd ~/Downloads
-shasum -a 256 Moye-1.0.1-*.dmg
+shasum -a 256 Moye-1.0.2-*.dmg
 ```
 
-将输出与 [SHA256SUMS.txt](https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.1/SHA256SUMS.txt) 中**文件名相同**的那一行比较。校验值不一致时，请勿安装。
+将输出与 [SHA256SUMS.txt](https://github.com/Toccoa/MarkdownReview/releases/download/v1.0.2/SHA256SUMS.txt) 中**文件名相同**的那一行比较。校验值不一致时，请勿安装。
 
 </details>
 
@@ -127,16 +127,12 @@ shasum -a 256 Moye-1.0.1-*.dmg
 
 在系统文件选择器中按 <kbd>⇧ ⌘ G</kbd> 可直接输入路径。新文档首次保存时需要选择位置。
 
-**v1.0.1 打开新目录会替换当前工作区。** 切换目录或退出应用前，墨页会提示处理未保存的修改。如果只想补充几篇文档，使用「导入」即可。
+### v1.0.2 新功能
 
-<details>
-<summary><strong>开发中的功能</strong>（尚未包含在 v1.0.1 中）</summary>
-
+- **单侧栏与行号**。双击一体式工具栏的空白处可进入或退出全屏。
 - **多目录工作区**。一次打开多个目录，合并文件列表并保留草稿。同名文件按完整路径区分，列表和标题显示足以区分它们的上级目录。
 - **单独关闭文档**。按 <kbd>⌘ W</kbd> 或点标题旁的 × 关闭当前文档，也可悬停在其他文件上点 ×。有修改时可选择保存、不保存或取消。关闭不会删除原文件，已打开过的磁盘文件可从当前工作区的历史中重新读取。
 - **保留空窗口**。关闭最后一篇文档后，仍可新建、打开或拖入文件。
-
-</details>
 
 ## 开发
 
@@ -144,13 +140,13 @@ shasum -a 256 Moye-1.0.1-*.dmg
 
 墨页（MarkdownReview）使用 Swift 和 AppKit 构建。编辑器使用原生文本视图，本地渲染器将 Markdown 转成 HTML，由 WKWebView 显示预览。
 
-在 macOS 13 或更高版本上准备好 Swift 6 工具链，运行以下命令，或用 Xcode 打开 [Package.swift](Package.swift) 并运行 `MarkdownReview`。
+在 macOS 13 或更高版本上准备好 Swift 6 工具链，运行以下命令可打开与 v1.0.2 安装包共用界面代码的本地开发版。
 
 ```bash
 git clone https://github.com/Toccoa/MarkdownReview.git
 cd MarkdownReview
-swift build
-swift run MarkdownReview
+Design/Ink/build.sh
+open build/Ink/墨页.app
 ```
 
 <details>
@@ -168,17 +164,7 @@ Tests/run.sh
 
 </details>
 
-<details>
-<summary><strong>试用 Ink 单侧栏界面</strong></summary>
-
-[Ink](Design/Ink/README.md) 是独立构建的界面预览，提供单侧栏、行号和一体式工具栏。发布的 DMG 仅包含主程序。
-
-```bash
-Design/Ink/build.sh
-open build/Ink/墨页.app
-```
-
-</details>
+[Ink](Design/Ink/README.md) 开发版使用独立的应用标识。发布包使用 [Packaging/Info.plist](Packaging/Info.plist) 来注册 Markdown 文件关联。原版界面仍可通过 `swift run MarkdownReview` 启动。
 
 <details>
 <summary><strong>在本机生成 DMG</strong></summary>
@@ -210,11 +196,11 @@ open build/Ink/墨页.app
 
 默认在 macOS 26 的 Apple 芯片和 macOS 15 的 Intel 芯片上原生构建。若 Apple 芯片运行器长期不可用，可在 **Settings → Secrets and variables → Actions → Variables** 将 `MOYE_ARM_RUNNER` 设为 `macos-15-intel`，再触发工作流。此时 arm64 包由交叉编译生成，界面测试只在 Intel 上运行。删除该变量即可恢复。
 
-确认目标提交构建通过、版本号未占用后，在该提交上创建并推送标签。以下以 `v1.0.2` 为例。
+确认目标提交构建通过、版本号未占用后，在该提交上创建并推送标签。以下以 `v1.0.3` 为例。
 
 ```bash
-git tag v1.0.2
-git push origin v1.0.2
+git tag v1.0.3
+git push origin v1.0.3
 ```
 
 只有标签发布任务有仓库内容写权限。工作流不会覆盖已发布版本。发布后请同步更新本页的版本号、下载链接和校验示例。
