@@ -161,6 +161,16 @@ extension WorkspaceViewController {
         print("PASS Ink same names: merge, paths, unsaved edits, independent disk writes, filtered history, reopen")
         let finder = AppDelegate()
         finder.applicationWillFinishLaunching(Notification(name: NSApplication.willFinishLaunchingNotification))
+        let originalToolbar = finder.window.toolbar
+        let entering = Notification(name: NSWindow.willEnterFullScreenNotification, object: finder.window)
+        finder.windowWillEnterFullScreen(entering)
+        guard originalToolbar != nil, finder.window.toolbar == nil else { exit(1) }
+        finder.windowDidFailToEnterFullScreen(finder.window)
+        guard finder.window.toolbar === originalToolbar else { exit(1) }
+        finder.windowWillEnterFullScreen(entering)
+        finder.windowDidExitFullScreen(Notification(name: NSWindow.didExitFullScreenNotification, object: finder.window))
+        guard finder.window.toolbar === originalToolbar else { exit(1) }
+        print("PASS Ink detach blank toolbar and restore on exit or failed entry")
         finder.application(NSApp, open: [a])
         finder.applicationDidFinishLaunching(Notification(name: NSApplication.didFinishLaunchingNotification))
         let opened = finder.controller

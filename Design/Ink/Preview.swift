@@ -329,6 +329,9 @@ final class WorkspaceWindow: NSWindow {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     let controller = WorkspaceViewController()
+    // This empty toolbar aligns the window buttons with our custom header.
+    // Leaving it attached in full screen reserves a second, blank toolbar row.
+    private let windowedToolbar = NSToolbar(identifier: "Ink")
 
     // Finder can send open-document events before didFinishLaunching.
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -343,7 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.titlebarSeparatorStyle = .none
         window.isMovableByWindowBackground = false
         window.toolbarStyle = .unified
-        window.toolbar = NSToolbar(identifier:"Ink")
+        window.toolbar = windowedToolbar
         window.minSize = NSSize(width: 980, height: 650)
         window.delegate = self
         window.contentViewController = controller
@@ -368,6 +371,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if window.isMiniaturized { window.deminiaturize(nil) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func windowWillEnterFullScreen(_ notification: Notification) {
+        window.toolbar = nil
+    }
+
+    func windowDidExitFullScreen(_ notification: Notification) {
+        window.toolbar = windowedToolbar
+    }
+
+    func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        window.toolbar = windowedToolbar
     }
 
     func windowShouldClose(_ sender: NSWindow) -> Bool { controller.confirmClosing() }
