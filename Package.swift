@@ -11,6 +11,7 @@ let package = Package(
         .executableTarget(
             name: "MarkdownReviewApp",
             path: "Sources/MarkdownReviewApp",
+            resources: [.copy("Mermaid")],
             linkerSettings: [.linkedFramework("WebKit")]
         )
     ],

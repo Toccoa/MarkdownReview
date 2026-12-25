@@ -337,6 +337,7 @@ print(workspace)
     private lazy var preview: MarkdownPreview = {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(localImages, forURLScheme: LocalImages.scheme)
+        configuration.setURLSchemeHandler(MermaidPreview(), forURLScheme: MermaidPreview.scheme)
         return MarkdownPreview(frame: .zero, configuration: configuration)
     }()
     private let editorPane = FileDropView()
@@ -689,6 +690,8 @@ print(workspace)
         .zoom-tools button:disabled { opacity:.45; }
         .zoom-canvas { flex:1; min-height:0; display:flex; overflow:auto; overscroll-behavior:contain; padding:14px; cursor:zoom-out; }
         .zoom-canvas img { flex:none; align-self:flex-start; height:auto; margin:auto; border-radius:6px; background:white; }
+        img.mermaid-diagram { margin:18px auto; border:1px solid #879dc33d; }
+        pre[data-mermaid][hidden] { display:none; }
         .table-scroll { overflow-x:auto; margin:16px 0 22px; }
         @media(max-width:520px) {
           blockquote { padding:8px 10px; }
@@ -712,6 +715,7 @@ print(workspace)
         </style></head><body>
         """
         var index = 0
+        var hasDiagrams = false
         var paragraphLines: [String] = []
         func flushParagraph() {
             guard !paragraphLines.isEmpty else { return }
@@ -722,15 +726,20 @@ print(workspace)
         while index < lines.count {
             let line = lines[index]
             if line.trimmingCharacters(in: .whitespaces).isEmpty { flushParagraph(); index += 1; continue }
-            if line.hasPrefix("```") {
+            if let fence = CodeFence(line) {
                 flushParagraph()
-                let language = String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                let language = fence.language
                 index += 1
                 var code: [String] = []
-                while index < lines.count && !lines[index].hasPrefix("```") { code.append(lines[index]); index += 1 }
+                while index < lines.count && !fence.closes(lines[index]) {
+                    code.append(lines[index])
+                    index += 1
+                }
+                let diagram = language == "mermaid" && index < lines.count
                 if index < lines.count { index += 1 }
+                hasDiagrams = hasDiagrams || diagram
                 let languageClass = language.isEmpty ? "" : " class=\"language-\(escapeHTML(language))\""
-                html += "<pre><code\(languageClass)>\(escapeHTML(code.joined(separator: "\n")))</code></pre>"
+                html += "<pre\(diagram ? " data-mermaid" : "")><code\(languageClass)>\(escapeHTML(code.joined(separator: "\n")))</code></pre>"
                 continue
             }
             if index + 1 < lines.count && isTableRow(line) && isTableSeparator(lines[index + 1]), splitTableRow(line).count == splitTableRow(lines[index + 1]).count {
@@ -790,6 +799,7 @@ print(workspace)
             paragraphLines.append(line); index += 1
         }
         flushParagraph()
+        if hasDiagrams { html += MermaidPreview.scripts }
         html += """
         <script>
         (() => {
@@ -854,7 +864,7 @@ print(workspace)
             resize(initial, inside ? (event.clientX-rect.left)/rect.width : .5,
                             inside ? (event.clientY-rect.top)/rect.height : .5);
           }
-          document.querySelectorAll('img.markdown-image').forEach(image => {
+          function prepareImage(image) {
             const trigger = image.closest('a') || image;
             const notice = document.createElement('span');
             if (!image.complete) {
@@ -885,7 +895,9 @@ print(workspace)
               event.preventDefault();
               openZoom(image, event);
             };
-          });
+          }
+          document.querySelectorAll('img.markdown-image').forEach(prepareImage);
+          window.renderDiagrams?.(prepareImage);
         })();
         </script></body></html>
         """

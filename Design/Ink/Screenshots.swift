@@ -95,6 +95,7 @@ extension WorkspaceViewController {
         // Use only temporary files for the save / discard / reopen checks.
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try await checkDiagrams(in: folder)
         let url = folder.appendingPathComponent("关闭测试.md")
         try "# 原文".write(to:url, atomically:true, encoding:.utf8)
         openURLs([folder])
@@ -185,5 +186,108 @@ extension WorkspaceViewController {
         guard opened.editor.string == "# 未保存", !finder.window.isReleasedWhenClosed else { exit(1) }
         finder.window.orderOut(nil)
         print("PASS Ink Finder cold and warm open, preserve unsaved edits")
+    }
+
+    private func checkDiagrams(in folder: URL) async throws {
+        let url = folder.appendingPathComponent("流程图.md")
+        let markdown = """
+        # 工作流
+
+        阅读说明
+
+        ## 分支
+
+        ```mermaid
+        flowchart TD
+          A[开始] --> B{有数据吗}
+          B -->|是| C[校验] --> E[整理] --> F[合并] --> G[发送] --> H[完成]
+          B -->|否| D[查询] --> B
+        ```
+
+        ## 错误示例
+
+        ```mermaid
+        flowchart TD
+          A[
+        ```
+
+        ## 时序
+
+        ~~~ Mermaid
+        sequenceDiagram
+          A->>B: 中文消息
+        ~~~
+
+        ```swift
+        let text = "mermaid"
+        ```
+        """
+        try markdown.write(to: url, atomically: true, encoding: .utf8)
+        openURLs([url])
+        changeMode(modeButtons[1])
+        func waitFor(_ condition: String) async throws {
+            for _ in 0..<100 {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                if try await preview.evaluateJavaScript("Boolean(" + condition + ")") as? Bool == true { return }
+            }
+            print("FAIL Mermaid", condition)
+            exit(1)
+        }
+        try await waitFor("""
+        document.querySelectorAll('img.mermaid-diagram').length === 2 &&
+        [...document.querySelectorAll('img.mermaid-diagram')].every(i => i.naturalWidth > 0) &&
+        document.querySelector('.diagram-error + pre:not([hidden]) code')?.textContent.includes('A[') &&
+        document.querySelector('pre code.language-swift')?.textContent.includes('let text') &&
+        document.documentElement.scrollWidth <= innerWidth
+        """)
+        try await waitFor("""
+        document.querySelectorAll('.flow-reader').length === 1 &&
+        document.querySelector('.flow-steps:not([hidden])')?.innerText.includes('完成') &&
+        document.querySelector('.flow-map[hidden]') && !document.querySelector('.flow-loop')
+        """)
+        _ = try await preview.evaluateJavaScript("document.querySelector('.flow-choices button:last-child').click()")
+        try await waitFor("""
+        document.querySelector('.flow-loop button')?.innerText.includes('第 2 步') &&
+        document.querySelector('.flow-steps').innerText.includes('查询') &&
+        !document.querySelector('.flow-steps').innerText.includes('完成')
+        """)
+        let window = view.window!
+        let originalSize = view.bounds.size
+        changeMode(modeButtons[2])
+        window.setContentSize(NSMakeSize(1920, 1000))
+        try await waitFor("""
+        document.querySelector('.outline[open] button[aria-current]') &&
+        document.querySelector('article p').offsetWidth > 900 &&
+        document.querySelector('.flow-reader[data-mode=compare] .flow-loop') &&
+        decodeURIComponent(document.querySelector('.mermaid-diagram').src).includes('opacity: 0.36') &&
+        document.documentElement.scrollWidth <= innerWidth
+        """)
+        _ = try await preview.evaluateJavaScript("document.querySelectorAll('.outline button')[1].click()")
+        try await waitFor("document.querySelector('.outline [aria-current]')?.innerText === '分支'")
+        _ = try await preview.evaluateJavaScript("document.querySelector('.outline summary').click()")
+        try await waitFor("!document.querySelector('.outline').open && !document.querySelector('.outline button').offsetWidth")
+        window.setContentSize(originalSize)
+        changeMode(modeButtons[1])
+        try await waitFor("""
+        !document.querySelector('.outline').offsetWidth &&
+        document.querySelector('.flow-reader[data-mode=steps] .flow-loop') &&
+        document.documentElement.scrollWidth <= innerWidth
+        """)
+        print("PASS Ink wide reading, outline navigation, compare and narrow route retention")
+        _ = try await preview.evaluateJavaScript("document.querySelector('.flow-tabs button:last-child').click()")
+        try await waitFor("document.querySelector('.flow-map:not([hidden]) .mermaid-diagram')?.width > 0")
+        print("PASS Ink flowchart branches, loop return and original diagram")
+        _ = try await preview.evaluateJavaScript("document.querySelector('.mermaid-diagram').click()")
+        try await waitFor("document.querySelector('.zoom-canvas img')?.naturalWidth > 0")
+        _ = try await preview.evaluateJavaScript("document.querySelector('.zoom-tools button:last-child').click()")
+        editor.string = "```mermaid\nflowchart LR\n  A[修改后] --> B[已更新]\n```"
+        textDidChange(Notification(name:NSText.didChangeNotification, object:editor))
+        try await waitFor("""
+        document.querySelectorAll('.mermaid-diagram').length === 1 &&
+        decodeURIComponent(document.querySelector('.mermaid-diagram').src).includes('修改后')
+        """)
+        closeFile(currentID!) { _ in .discard }
+        try FileManager.default.removeItem(at: url)
+        print("PASS Ink Mermaid offline diagrams, invalid syntax, plain code, zoom and live edits")
     }
 }

@@ -212,7 +212,8 @@ final class MarkdownEditor:NSTextView {
     let numbers = LineNumbers()
     override func layout() {
         super.layout()
-        let margin = max(44, (bounds.width-740)/2)
+        let column = min(1280, max(740, 460 + bounds.width * 0.38))
+        let margin = max(44, floor((bounds.width - column) / 2))
         if textContainerInset.width != margin {
             textContainerInset=NSMakeSize(margin,31)
         }
@@ -488,6 +489,7 @@ print(workspace)
     private lazy var preview: MarkdownPreview = {
         let configuration = WKWebViewConfiguration()
         configuration.setURLSchemeHandler(localImages, forURLScheme: LocalImages.scheme)
+        configuration.setURLSchemeHandler(MermaidPreview(), forURLScheme: MermaidPreview.scheme)
         return MarkdownPreview(frame: .zero, configuration: configuration)
     }()
     private let editorPane = FileDropView()
@@ -899,6 +901,8 @@ print(workspace)
         .zoom-tools button:disabled { opacity:.45; }
         .zoom-canvas { flex:1; min-height:0; display:flex; overflow:auto; overscroll-behavior:contain; padding:14px; cursor:zoom-out; }
         .zoom-canvas img { flex:none; align-self:flex-start; height:auto; margin:auto; border-radius:6px; background:white; }
+        img.mermaid-diagram { margin:18px auto; border:1px solid #879dc33d; }
+        pre[data-mermaid][hidden] { display:none; }
         .table-scroll { overflow-x:auto; margin:16px 0 22px; }
         @media(max-width:520px) {
           blockquote { padding:8px 10px; }
@@ -925,7 +929,18 @@ print(workspace)
           :root { --body:#dadce4; --title:#f0f1f5; --line:#393b41; --header:#282a30; --accent:#a7c4ff; --paper:#1d1e21; --quote:#b2b8c6; }
         }
         html { background:var(--paper); }
-        body { margin:0 auto; padding:30px clamp(20px,6vw,60px) 90px; max-width:860px; font-size:15.5px; line-height:1.82; color:var(--body); background:var(--paper); }
+        body { padding:30px clamp(20px,5vw,72px) 90px; font-size:15.5px; line-height:1.82; color:var(--body); background:var(--paper); }
+        .reading-layout {
+          --measure:clamp(800px, max(625px + 18vw, 400px + 30vw), 1560px);
+          --wide:clamp(960px, 310px + 54vw, 2280px);
+          max-width:var(--wide); margin-inline:auto;
+        }
+        article { min-width:0; }
+        article > :is(h1,h2,h3,p,ul,ol,blockquote,hr) { max-width:var(--measure); margin-inline:auto; }
+        article > p:has(> :is(img,a.image-link):only-child) { max-width:none; }
+        article > :is(h1,h2,h3) { scroll-margin-top:32px; }
+        article > :is(.table-scroll,pre,.flow-reader) { margin-inline:auto; }
+        .outline { display:none; }
         body :is(h1,h2,h3,strong) { color:var(--title); }
         h1 { font-size:clamp(24px,5.3vw,32px); line-height:1.36; margin:0 0 19px; font-weight:700; letter-spacing:.006em; }
         h2 { margin:29px 0 12px; font-size:21px; line-height:1.4; letter-spacing:.005em; }
@@ -941,10 +956,40 @@ print(workspace)
         body table th { color:var(--title); background:var(--header); font-weight:600; font-size:13.5px; }
         body :is(a,.task) { color:var(--accent); }
         li::marker { color:var(--accent); }
-        @media(min-width:760px) { body { padding-top:44px; font-size:17px; } h2 { font-size:24px; } }
-        </style></head><body>
+        @media(min-width:760px) {
+          body { padding-top:clamp(40px,3vw,80px); font-size:clamp(17px,max(14.5px + .25vw, 10px + .5vw),30px); }
+          h1 { font-size:1.95em; margin-bottom:.75em; }
+          h2 { font-size:1.4em; margin-top:1.8em; margin-bottom:.65em; }
+          h3 { font-size:1.12em; margin-top:1.45em; }
+          p { margin-block:.9em; }
+          table { font-size:max(14px,.86em); line-height:1.7; }
+          body table th { font-size:1em; }
+          table :is(td,th) { padding:.65em .95em; }
+          pre { font-size:max(14px,.84em); }
+          article > .table-scroll, article > pre { max-width:calc(var(--measure) * 1.14); }
+          article > .table-scroll:has(th:nth-child(4)) { max-width:none; }
+        }
+        @media(min-width:1440px) {
+          .reading-layout:has(.outline) {
+            --rail:clamp(210px,12vw,390px); --gap:clamp(40px,3.5vw,100px);
+            max-width:calc(var(--wide) + var(--rail) + var(--gap));
+            display:grid; grid-template-columns:minmax(0,1fr) var(--rail); gap:var(--gap);
+          }
+          .reading-layout:has(.outline:not([open])) { --rail:6em; }
+          .outline { display:block; position:sticky; top:clamp(40px,3vw,80px); align-self:start;
+            max-height:80vh; overflow:auto; overscroll-behavior:contain; font-size:clamp(14px,.75vw,22px); }
+          .outline summary { cursor:pointer; color:var(--quote); font-weight:600; padding:6px 0 12px; }
+          .outline button { width:100%; display:block; text-align:left; border:0; background:none; color:var(--quote);
+            font:inherit; line-height:1.5; padding:.5em 0 .5em 1em; border-left:2px solid var(--line); cursor:pointer; }
+          .outline button.subheading { padding-left:2.1em; font-size:.93em; }
+          .outline:not([open]) button { display:none; }
+          .outline button:hover { color:var(--title); }
+          .outline button[aria-current] { color:var(--accent); border-color:currentColor; font-weight:600; }
+        }
+        </style></head><body><div class="reading-layout"><article>
         """
         var index = 0
+        var hasDiagrams = false
         var paragraphLines: [String] = []
         func flushParagraph() {
             guard !paragraphLines.isEmpty else { return }
@@ -955,15 +1000,20 @@ print(workspace)
         while index < lines.count {
             let line = lines[index]
             if line.trimmingCharacters(in: .whitespaces).isEmpty { flushParagraph(); index += 1; continue }
-            if line.hasPrefix("```") {
+            if let fence = CodeFence(line) {
                 flushParagraph()
-                let language = String(line.dropFirst(3)).trimmingCharacters(in: .whitespaces)
+                let language = fence.language
                 index += 1
                 var code: [String] = []
-                while index < lines.count && !lines[index].hasPrefix("```") { code.append(lines[index]); index += 1 }
+                while index < lines.count && !fence.closes(lines[index]) {
+                    code.append(lines[index])
+                    index += 1
+                }
+                let diagram = language == "mermaid" && index < lines.count
                 if index < lines.count { index += 1 }
+                hasDiagrams = hasDiagrams || diagram
                 let languageClass = language.isEmpty ? "" : " class=\"language-\(escapeHTML(language))\""
-                html += "<pre><code\(languageClass)>\(escapeHTML(code.joined(separator: "\n")))</code></pre>"
+                html += "<pre\(diagram ? " data-mermaid" : "")><code\(languageClass)>\(escapeHTML(code.joined(separator: "\n")))</code></pre>"
                 continue
             }
             if index + 1 < lines.count && isTableRow(line) && isTableSeparator(lines[index + 1]), splitTableRow(line).count == splitTableRow(lines[index + 1]).count {
@@ -1023,9 +1073,51 @@ print(workspace)
             paragraphLines.append(line); index += 1
         }
         flushParagraph()
+        html += "</article></div>"
+        if hasDiagrams { html += MermaidPreview.scripts }
         html += """
         <script>
         (() => {
+          const headings = [...document.querySelectorAll('article > :is(h1,h2,h3)')];
+          if (headings.length >= 4) {
+            const outline = document.createElement('details');
+            outline.className = 'outline';
+            outline.open = true;
+            const label = document.createElement('summary');
+            label.textContent = '文章目录';
+            outline.append(label);
+            const items = headings.map(heading => {
+              const item = document.createElement('button');
+              item.textContent = heading.textContent;
+              if (heading.tagName === 'H3') item.className = 'subheading';
+              item.onclick = () => heading.scrollIntoView({block:'start'});
+              outline.append(item);
+              return item;
+            });
+            document.querySelector('.reading-layout').append(outline);
+            let active;
+            function updateOutline() {
+              if (!outline.open || !outline.offsetWidth) return;
+              let index = 0, end = headings.length;
+              while (index + 1 < end) {
+                const middle = Math.floor((index + end) / 2);
+                if (headings[middle].getBoundingClientRect().top <= 64) index = middle;
+                else end = middle;
+              }
+              if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2) index = headings.length - 1;
+              if (active === items[index]) return;
+              active?.removeAttribute('aria-current');
+              active = items[index];
+              active.setAttribute('aria-current','location');
+              if (active.offsetTop < outline.scrollTop || active.offsetTop + active.offsetHeight > outline.scrollTop + outline.clientHeight)
+                outline.scrollTop = active.offsetTop - outline.clientHeight / 2;
+            }
+            addEventListener('scroll', updateOutline, {passive:true});
+            addEventListener('resize', updateOutline);
+            outline.addEventListener('toggle',updateOutline);
+            new ResizeObserver(updateOutline).observe(document.querySelector('article'));
+            updateOutline();
+          }
           function openZoom(image, event) {
             if (!image.naturalWidth || document.querySelector('.image-zoom-overlay')) return;
             const rect = image.getBoundingClientRect();
@@ -1087,7 +1179,7 @@ print(workspace)
             resize(initial, inside ? (event.clientX-rect.left)/rect.width : .5,
                             inside ? (event.clientY-rect.top)/rect.height : .5);
           }
-          document.querySelectorAll('img.markdown-image').forEach(image => {
+          function prepareImage(image) {
             const trigger = image.closest('a') || image;
             const notice = document.createElement('span');
             if (!image.complete) {
@@ -1118,7 +1210,9 @@ print(workspace)
               event.preventDefault();
               openZoom(image, event);
             };
-          });
+          }
+          document.querySelectorAll('img.markdown-image').forEach(prepareImage);
+          window.renderDiagrams?.(prepareImage);
         })();
         </script></body></html>
         """

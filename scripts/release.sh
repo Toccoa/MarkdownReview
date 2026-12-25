@@ -37,13 +37,14 @@ minimum=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' Packaging/I
 bin="$contents/MacOS/MarkdownReview"
 swiftc -O -parse-as-library -module-cache-path .build/ModuleCache \
     -target "$arch-apple-macosx$minimum" -framework WebKit \
-    Sources/MarkdownReviewApp/DocumentClosing.swift Sources/MarkdownReviewApp/DocumentPaths.swift \
+    Sources/MarkdownReviewApp/DocumentClosing.swift Sources/MarkdownReviewApp/DocumentPaths.swift Sources/MarkdownReviewApp/MermaidPreview.swift \
     Design/Ink/Preview.swift -o "$bin"
 if [[ $(lipo -archs "$bin") != "$arch" ]]; then
     echo "编译产物与目标架构 $arch 不符" >&2
     exit 1
 fi
 cp Design/Ink/Resources/{湖畔手记.md,kawaguchi.svg} "$contents/Resources/"
+cp -R Sources/MarkdownReviewApp/Mermaid "$contents/Resources/"
 cp Packaging/Info.plist "$contents/"
 plutil -replace CFBundleShortVersionString -string "$version" "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
